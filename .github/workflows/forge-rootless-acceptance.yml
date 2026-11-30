@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/forge-rootless-acceptance.yml'
       - 'scripts/forge_runner_acceptance.py'
+      - 'scripts/forge_failure_assurance.py'
+      - 'tests/test_failure_assurance.py'
 
 permissions:
   contents: read
@@ -119,6 +121,22 @@ jobs:
           print("Real rootless isolation checks accepted.")
           PY
 
+      - name: Run full Python unit suite
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run bounded failure assurance
+        run: |
+          set -euo pipefail
+          python3 scripts/forge_failure_assurance.py --image-id "$(cat ci-rootless-image-id.txt)" --approve-runtime --output failure-assurance.json
+
+      - name: Hash evidence
+        if: always()
+        run: |
+          printf '%s\n' "$GITHUB_SHA" > evidence-commit.txt
+          for f in ci-rootless-diagnostics.txt ci-rootless-image-id.txt rootless-acceptance.json failure-assurance.json evidence-commit.txt; do
+            if [ -f "$f" ]; then sha256sum "$f"; fi
+          done > evidence-sha256.txt
+
       - name: Store nonsecret acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -128,5 +146,8 @@ jobs:
             ci-rootless-diagnostics.txt
             ci-rootless-image-id.txt
             rootless-acceptance.json
+            failure-assurance.json
+            evidence-commit.txt
+            evidence-sha256.txt
           if-no-files-found: warn
           retention-days: 14
